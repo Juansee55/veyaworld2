@@ -26,6 +26,7 @@ import { nearbySeat, seatsFor, type Seat } from "../maps/plaza";
 import { christmasCanvas } from "../art/christmasArt";
 import { levelSpecFromMap, type LevelSpec } from "../world/LevelSpec";
 import { TILE_DEFINITIONS } from "../world/TilesetManifest";
+import { Minimap } from "../world/Minimap";
 
 export interface HudState { mapName?: string; mapId?: string; online?: number; status?: "connecting" | "online" | "offline"; seatAction?: "sit" | "stand" | null }
 
@@ -68,6 +69,8 @@ export function computeZoom(w: number, h: number) {
 export class WorldScene extends Phaser.Scene {
   private map!: MapDef;
   private levelSpec!: LevelSpec;
+  private minimap: Minimap | undefined;
+  private lastMinimap = 0;
   private me!: CharacterSprite;
   private feet!: Phaser.GameObjects.Zone;
   private net!: WorldChannel;
@@ -175,6 +178,8 @@ export class WorldScene extends Phaser.Scene {
     cam.setRoundPixels(true);
     cam.startFollow(this.me, true, 1, 1);
     this.applyZoom(this.scale.width, this.scale.height);
+    this.minimap = new Minimap(this, this.levelSpec, this.scale.width - 8, 8);
+    this.lastMinimap = 0;
     this.scale.on("resize", this.onResize, this);
 
     // ---- keyboard ----
@@ -650,6 +655,10 @@ export class WorldScene extends Phaser.Scene {
     if (time - this.lastReport > 300) void this.reportNow();
     if (time - this.lastTick > 3000) { this.lastTick = time; void supabase.rpc("base_tick").then(() => undefined); }
     if (time - this.lastSave > SAVE_INTERVAL) { this.lastSave = time; void this.persist(); }
+    if (time - this.lastMinimap > 500) {
+      this.lastMinimap = time;
+      this.minimap?.updatePlayers([...this.remotes.values()].map((r) => ({ x: r.sprite.x, y: r.sprite.y })), { x: this.me.x, y: this.me.y });
+    }
 
     const tx = Math.floor(this.feet.x / TILE), ty = Math.floor(this.feet.y / TILE);
     const overheadGid = this.levelSpec.layers[2]?.data[ty * this.levelSpec.width + tx] ?? 0;
@@ -702,6 +711,7 @@ export class WorldScene extends Phaser.Scene {
 
   private cleanup() {
     this.scale.off("resize", this.onResize, this);
+    this.minimap?.destroy(); this.minimap = undefined;
     this.net?.destroy();
     if (this.editCh) { void supabase.removeChannel(this.editCh); this.editCh = undefined; }
     for (const n of this.npcs) n.s.destroy();
