@@ -10,7 +10,7 @@ import { CharacterSprite } from "../character/CharacterSprite";
 import { RemotePlayer } from "../character/RemotePlayer";
 import { joystick } from "../input";
 import { getMap } from "../maps";
-import { SOLID_TILES, TILE } from "../maps/tiles";
+import { TILE } from "../maps/tiles";
 import { isSolidAt, LAYERS, type MapDef, type Warp } from "../maps/types";
 import { WorldChannel, type PresenceMeta } from "../net/WorldChannel";
 import { BASES, captureZone } from "../bases/defs";
@@ -22,8 +22,10 @@ import type { ShotResult } from "@/lib/game/firearms.functions";
 import { cameraZoom } from "@/lib/game/play-rules";
 import { autumnTreeCanvas } from "../art/autumnArt";
 import { notify } from "@/lib/game/notify";
-import { nearbySeat, seatsFor, waterAt, type Seat } from "../maps/plaza";
+import { nearbySeat, seatsFor, type Seat } from "../maps/plaza";
 import { christmasCanvas } from "../art/christmasArt";
+import { levelSpecFromMap, type LevelSpec } from "../world/LevelSpec";
+import { TILE_DEFINITIONS } from "../world/TilesetManifest";
 
 export interface HudState { mapName?: string; mapId?: string; online?: number; status?: "connecting" | "online" | "offline"; seatAction?: "sit" | "stand" | null }
 
@@ -65,6 +67,7 @@ export function computeZoom(w: number, h: number) {
 
 export class WorldScene extends Phaser.Scene {
   private map!: MapDef;
+  private levelSpec!: LevelSpec;
   private me!: CharacterSprite;
   private feet!: Phaser.GameObjects.Zone;
   private net!: WorldChannel;
@@ -104,6 +107,7 @@ export class WorldScene extends Phaser.Scene {
   create(data: WorldSceneData) {
     this.ensureTextures();
     this.map = getMap(data.mapId);
+    this.levelSpec = levelSpecFromMap(this.map, TILE_DEFINITIONS);
     this.sitting = undefined;
     this.seatAction = null;
     this.seats = seatsFor(this.map);
@@ -121,7 +125,6 @@ export class WorldScene extends Phaser.Scene {
       for (let y = 0; y < this.map.height; y++) rows.push(flat.slice(y * this.map.width, (y + 1) * this.map.width).map((t) => (t === 0 ? -1 : t)));
       layer.putTilesAt(rows, 0, 0);
       layer.setDepth(name === "above" ? 100000 : i);
-      if (name === "ground" || name === "objects") layer.setCollision(SOLID_TILES);
       layers[name] = layer;
     });
 
@@ -149,7 +152,9 @@ export class WorldScene extends Phaser.Scene {
     this.physics.add.existing(this.feet);
     const body = this.feet.body as Phaser.Physics.Arcade.Body;
     body.setCollideWorldBounds(true);
-    this.wallCollider = this.physics.add.collider(this.feet, [layers.ground, layers.objects]);
+    // The shared Uint8Array is the movement authority; Phaser is render-only here.
+    this.wallCollider = this.physics.add.collider(this.feet, []);
+    this.wallCollider.active = false;
     this.propCollider = this.physics.add.collider(this.feet, this.propBodies);
 
     this.me = new CharacterSprite(this, sx, sy, this.ctx.look, this.labelFor(this.ctx.username, this.ctx.gang.tag), true);
@@ -609,9 +614,13 @@ export class WorldScene extends Phaser.Scene {
     const body = this.feet.body as Phaser.Physics.Arcade.Body;
     const moving = v.x !== 0 || v.y !== 0;
     if (moving) this.sitting = undefined;
-    const swimming = waterAt(this.map, this.feet.x, this.feet.y + 3);
+    const swimming = this.isWaterAtWorld(this.feet.x, this.feet.y + 3);
     const sp = SPEED * (swimming ? 0.65 : 1) * (this.ctx.admin[this.ctx.userId]?.speed ?? 1);
-    body.setVelocity(v.x * sp, v.y * sp);
+    let vx = v.x * sp, vy = v.y * sp;
+    const step = delta / 1000;
+    if (this.isBlockedWorld(this.feet.x + vx * step, this.feet.y + 3)) vx = 0;
+    if (this.isBlockedWorld(this.feet.x, this.feet.y + 3 + vy * step)) vy = 0;
+    body.setVelocity(vx, vy);
 
     this.dir = facingFromVector(v.x, v.y, this.dir);
     this.anim = moving ? "walk" : "idle";
@@ -623,7 +632,7 @@ export class WorldScene extends Phaser.Scene {
 
     for (const [id, r] of this.remotes) {
       r.sprite.setFirearm(this.ctx.firearms[id] ?? "gun_crystal");
-      r.sprite.setActivity(r.sitting ? "sit" : waterAt(this.map, r.sprite.x, r.sprite.y) ? "swim" : "normal");
+      r.sprite.setActivity(r.sitting ? "sit" : this.isWaterAtWorld(r.sprite.x, r.sprite.y) ? "swim" : "normal");
       r.update(performance.now(), delta);
     }
     const action = this.sitting ? "stand" : this.availableSeat() ? "sit" : null;
@@ -643,6 +652,9 @@ export class WorldScene extends Phaser.Scene {
     if (time - this.lastSave > SAVE_INTERVAL) { this.lastSave = time; void this.persist(); }
 
     const tx = Math.floor(this.feet.x / TILE), ty = Math.floor(this.feet.y / TILE);
+    const overheadGid = this.levelSpec.layers[2]?.data[ty * this.levelSpec.width + tx] ?? 0;
+    const underRoof = this.levelSpec.tilesetTileProps.get(overheadGid)?.overhead === true;
+    if (this.tileLayers.above.alpha !== (underRoof ? 0.3 : 1)) this.tweens.add({ targets: this.tileLayers.above, alpha: underRoof ? 0.3 : 1, duration: 100 });
     for (const n of this.npcs) {
       if (n.dialog && Math.hypot(n.x - this.me.x, n.y - this.me.y) < 24 && time - n.last > 6000) { n.last = time; n.s.say(n.dialog); }
     }
@@ -650,6 +662,18 @@ export class WorldScene extends Phaser.Scene {
     if (xw) { this.doWarp({ x: xw.x, y: xw.y, w: xw.w, h: xw.h, to: xw.to_map, toX: xw.to_x, toY: xw.to_y }); return; }
     const warp = this.map.warps.find((w) => tx >= w.x && tx < w.x + w.w && ty >= w.y && ty < w.y + w.h);
     if (warp) this.doWarp(warp);
+  }
+
+  private isBlockedWorld(x: number, y: number) {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    if (tx < 0 || ty < 0 || tx >= this.levelSpec.width || ty >= this.levelSpec.height) return true;
+    return this.levelSpec.collisionGrid[ty * this.levelSpec.width + tx] === 1;
+  }
+
+  private isWaterAtWorld(x: number, y: number) {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const gid = this.levelSpec.layers[0]?.data[ty * this.levelSpec.width + tx] ?? 0;
+    return this.levelSpec.tilesetTileProps.get(gid)?.water === true;
   }
 
   private doWarp(w: Warp) {
