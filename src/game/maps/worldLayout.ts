@@ -57,7 +57,7 @@ export function baseArea(baseId: string) {
 /** Starting plaza of the default map, in overview tiles. */
 export function startArea() {
   const v = worldLayout().maps.find((m) => m.id === DEFAULT_MAP)!;
-  return { x: v.x + 52, y: v.y + 24, w: 44, h: 29 };
+  return { x: v.x + 58, y: v.y + 32, w: 38, h: 20 };
 }
 
 /**
@@ -72,4 +72,3 @@ export function locateOnWorld(mapId: string, px: number, py: number): { x: numbe
   const a = baseArea(base.id);
   return { x: a.x + a.w / 2, y: a.y + 5.5, inside: base.name };
 }
-

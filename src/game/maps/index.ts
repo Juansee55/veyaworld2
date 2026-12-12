@@ -22,4 +22,3 @@ export function getMap(id: string): MapDef {
 }
 export function registerMap(id: string, builder: () => MapDef) { builders[id] = builder; cache.delete(id); }
 export function hasMap(id: string) { return id in builders; }
-

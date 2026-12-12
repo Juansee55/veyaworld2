@@ -23,7 +23,6 @@ import { cameraZoom } from "@/lib/game/play-rules";
 import { autumnTreeCanvas } from "../art/autumnArt";
 import { notify } from "@/lib/game/notify";
 import { nearbySeat, seatsFor, type Seat } from "../maps/plaza";
-import { christmasCanvas } from "../art/christmasArt";
 import { levelSpecFromMap, type LevelSpec } from "../world/LevelSpec";
 import { TILE_DEFINITIONS } from "../world/TilesetManifest";
 import { Minimap } from "../world/Minimap";
@@ -132,7 +131,6 @@ export class WorldScene extends Phaser.Scene {
     });
 
     this.tileLayers = layers;
-    this.drawChristmasPlaza();
     this.propBodies = this.physics.add.staticGroup();
     this.extras = { tiles: [], warps: [], npcs: [], props: [], furniture: [], assets: [] };
     this.extraObjs = []; this.npcs = [];
@@ -219,16 +217,6 @@ export class WorldScene extends Phaser.Scene {
     const cols = Math.floor(tex.source[0]!.width / TILE), rows = Math.floor(tex.source[0]!.height / TILE);
     for (let i = 0; i < cols * rows; i++) tex.add(`t${i}`, 0, (i % cols) * TILE, Math.floor(i / cols) * TILE, TILE, TILE);
     for (const key of layerKeys()) ensureLayerTexture(this, key);
-  }
-
-  private drawChristmasPlaza() {
-    if (this.map.id !== "village") return;
-    for (const kind of ["tree", "fountain", "market"] as const) {
-      if (!this.textures.exists(`christmas-${kind}`)) this.textures.addCanvas(`christmas-${kind}`, christmasCanvas(kind));
-    }
-    this.add.image(74 * TILE + 8, 38 * TILE + 8, "christmas-fountain").setDepth(3.5);
-    this.add.image(66 * TILE, 33 * TILE, "christmas-tree").setOrigin(0.5, 1).setDepth(10 + 33 * TILE);
-    this.add.image(84 * TILE, 25 * TILE - 12, "christmas-market").setOrigin(0).setDepth(10 + 28 * TILE);
   }
 
   private availableSeat() {
