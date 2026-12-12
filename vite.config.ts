@@ -16,7 +16,8 @@ export default defineConfig({
     server: { entry: "server" },
   },
   nitro: {
-    preset: "node-server",
+    // Vercel needs Nitro's serverless output; local/Lovable keeps the Node server.
+    preset: process.env.VERCEL ? "vercel" : "node-server",
   },
   vite: {
     server: {
