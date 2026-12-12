@@ -1,4 +1,3 @@
-import atlasAsset from "@/assets/art/veya_tileset.png.asset.json";
 import { makeCanvas, OUTLINE, rng, shade } from "./pixel";
 import { T, TILESET_COLS, TILE, TILE_COUNT } from "../maps/tiles";
 import { WINTER } from "./christmasArt";
@@ -244,18 +243,22 @@ function drawTree(ctx: Ctx) {
  * (trees, furniture, props) stay procedural because they need transparency. Collisions only use
  * logical tile ids, so swapping art never changes walkability.
  */
+// Selected cells from RGS_Dev's CC0 16x16 web tileset. The logical IDs remain
+// VeyaWorld2-owned, so art can change without changing gameplay or collisions.
 const ATLAS: Partial<Record<number, [number, number]>> = {
-  [T.GRASS]: [65, 7], [T.GRASS_FLOWER]: [64, 9], [T.GRASS_DARK]: [93, 3], [T.DIRT]: [65, 14], [T.SAND]: [64, 12],
-  [T.STONE]: [75, 0], [T.WATER]: [8, 8], [T.WALL]: [64, 24], [T.BRICK_WALL]: [69, 21], [T.STONE_WALL]: [65, 21],
-  [T.METAL_WALL]: [86, 17], [T.CONCRETE]: [89, 17], [T.GRATE]: [74, 4], [T.PLANK]: [120, 13], [T.DECK]: [125, 13],
-  [T.SLATE]: [97, 7], [T.SANDSTONE]: [116, 12], [T.LOG_WALL]: [70, 17], [T.CRAG_WALL]: [96, 4],
-  [T.BUNKER_WALL]: [73, 21], [T.HULL_WALL]: [72, 22],
+  // City streets, sidewalks, buildings and props from the CC0 web atlas.
+  [T.GRASS]: [10, 2], [T.GRASS_DARK]: [11, 2], [T.DIRT]: [12, 2], [T.SAND]: [13, 2],
+  [T.STONE]: [0, 0], [T.WATER]: [14, 2],
+  [T.WALL]: [0, 1], [T.WINDOW]: [21, 3], [T.ROOF]: [18, 0], [T.ROOF_EDGE]: [18, 1],
+  [T.STONE_WALL]: [1, 1], [T.METAL_WALL]: [2, 5], [T.CONCRETE]: [0, 0], [T.GRATE]: [2, 0],
+  [T.BRICK_WALL]: [15, 1], [T.PLANK]: [0, 8], [T.DECK]: [1, 8], [T.SLATE]: [15, 8],
+  [T.SANDSTONE_WALL]: [16, 8], [T.HULL_WALL]: [17, 8], [T.LOG_WALL]: [18, 8],
 };
 let atlas: HTMLImageElement | undefined;
 export async function loadTilesetAtlas() {
   if (atlas) return;
   const img = new Image();
-  img.src = atlasAsset.url;
+  img.src = "/assets/web-tileset/veya-city-cc0.png";
   try {
     await img.decode();
     atlas = img;

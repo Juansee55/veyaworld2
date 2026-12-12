@@ -84,7 +84,7 @@ export function levelSpecFromMap(map: MapDef, definitions: Map<number, TileDefin
       { name: "ground", data: ground, visible: true, opacity: 1 },
       { name: "fringe", data: fringe, visible: true, opacity: 1 },
       { name: "overhead", data: overhead, visible: true, opacity: 1 },
-    ], collisionGrid, tileProps, tilesetName: "veya_tileset", tilesetImageUrl,
+    ], collisionGrid, tileProps, tilesetName: "veya-city-cc0", tilesetImageUrl: tilesetImageUrl || "/assets/web-tileset/veya-city-cc0.png",
     tilesetTileProps: definitions,
   };
 }
